@@ -12,6 +12,7 @@ import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
+import { resolveMonacoMountFocus, useMonacoPendingFocus } from './use-monaco-pending-focus'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
@@ -78,6 +79,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   useLayoutEffect(() => {
     fileIdRef.current = fileId
   }, [fileId])
+  useMonacoPendingFocus({ editorRef, fileId, worktreeId, viewStateId, passiveMirror })
 
   return useCallback<OnMount>(
     (editorInstance, monaco) => {
@@ -240,7 +242,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         restoreMonacoViewState(editorInstance, viewStateKey, () => false)
         return
       }
-      const canFocus = resolveMountedEditorAutoFocus({
+      const baseCanFocus = resolveMountedEditorAutoFocus({
         fileId,
         worktreeId,
         viewStateId,
@@ -249,6 +251,13 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         ),
         autoFocusOwnerRef
       })
+      const shouldFocusOnMount = resolveMonacoMountFocus({
+        fileId,
+        worktreeId,
+        viewStateId,
+        suppressForReveal: Boolean(reveal?.viewStateId && revealMatchesEditor)
+      })
+      const canFocus = (): boolean => baseCanFocus() && shouldFocusOnMount()
       if (revealTargetsSelf && reveal) {
         const target = modelRevealPosition(contentRef.current, reveal)
         queueReveal(

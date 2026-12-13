@@ -49,6 +49,25 @@ function formatFolderLabel(
   return { name, parentHint: parentName || parent || null }
 }
 
+async function saveBotManagedFolders(args: {
+  bot: Bot
+  nextFolders: string[]
+  fallbackError: string
+  setSaving: (saving: boolean) => void
+  onSuccess: () => void
+}): Promise<void> {
+  const { bot, nextFolders, fallbackError, setSaving, onSuccess } = args
+  setSaving(true)
+  try {
+    await updateBot(bot, { managedFolders: nextFolders })
+    onSuccess()
+  } catch (error) {
+    toast.error(error instanceof Error && error.message ? error.message : fallbackError)
+  } finally {
+    setSaving(false)
+  }
+}
+
 /** Lists the bot's own home folder alongside user-added managed folders for switching the Explorer root. */
 export function BotManagedFoldersSection({
   bot,
@@ -125,24 +144,20 @@ export function BotManagedFoldersSection({
       }
       return
     }
-    setSaving(true)
-    try {
-      await updateBot(bot, { managedFolders: nextFolders })
-      if (collapsed) {
-        setCollapsed(false)
+    await saveBotManagedFolders({
+      bot,
+      nextFolders,
+      fallbackError: t('bots.files.addFolderFailed', 'Could not add folder.'),
+      setSaving,
+      onSuccess: () => {
+        if (collapsed) {
+          setCollapsed(false)
+        }
+        if (firstPicked) {
+          onSelectFolderPath(firstPicked)
+        }
       }
-      if (firstPicked) {
-        onSelectFolderPath(firstPicked)
-      }
-    } catch (error) {
-      toast.error(
-        error instanceof Error && error.message
-          ? error.message
-          : t('bots.files.addFolderFailed', 'Could not add folder.')
-      )
-    } finally {
-      setSaving(false)
-    }
+    })
   }, [
     bot,
     canAddMore,
@@ -164,21 +179,17 @@ export function BotManagedFoldersSection({
       const nextFolders = removeBotManagedFolder(managedFolders, folderPath)
       const removingSelected =
         selectedKey !== null && normalizeRuntimePathForComparison(folderPath) === selectedKey
-      setSaving(true)
-      try {
-        await updateBot(bot, { managedFolders: nextFolders })
-        if (removingSelected) {
-          onSelectFolderPath(null)
+      await saveBotManagedFolders({
+        bot,
+        nextFolders,
+        fallbackError: t('bots.files.removeFolderFailed', 'Could not remove folder.'),
+        setSaving,
+        onSuccess: () => {
+          if (removingSelected) {
+            onSelectFolderPath(null)
+          }
         }
-      } catch (error) {
-        toast.error(
-          error instanceof Error && error.message
-            ? error.message
-            : t('bots.files.removeFolderFailed', 'Could not remove folder.')
-        )
-      } finally {
-        setSaving(false)
-      }
+      })
     },
     [bot, managedFolders, onSelectFolderPath, saving, selectedKey, t]
   )
