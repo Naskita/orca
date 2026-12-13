@@ -22,7 +22,7 @@ import {
   createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
-import { createFileExplorerPreviewScheduler } from './file-explorer-preview-navigation'
+import { useFileExplorerPreviewScheduler } from './file-explorer-preview-navigation'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
@@ -82,12 +82,13 @@ export function useFileExplorerKeys(opts: {
   selectedNodeRef.current = opts.selectedNode
   const pathOwnerRef = useRef(opts.pathOwner)
   const onOpenSearchRef = useRef(opts.onOpenSearch)
-  const previewNodeRef = useRef(opts.previewNode)
   useLayoutEffect(() => {
     pathOwnerRef.current = opts.pathOwner
     onOpenSearchRef.current = opts.onOpenSearch
-    previewNodeRef.current = opts.previewNode
-  }, [opts.pathOwner, opts.onOpenSearch, opts.previewNode])
+  }, [opts.pathOwner, opts.onOpenSearch])
+  const explorerFilesActive =
+    rightSidebarOpen && rightSidebarTab === 'explorer' && rightSidebarExplorerView === 'files'
+  const preview = useFileExplorerPreviewScheduler(opts, explorerFilesActive)
   const startRenameRef = useRef(opts.startRename)
   startRenameRef.current = opts.startRename
   const requestDeleteRef = useRef(opts.requestDelete)
@@ -112,11 +113,7 @@ export function useFileExplorerKeys(opts: {
       if (!el || !opts.containerRef.current?.contains(el)) {
         return null
       }
-      const wrapper = el.closest<HTMLElement>('[data-index]')
-      if (!wrapper) {
-        return null
-      }
-      const raw = wrapper.dataset.index
+      const raw = el.closest<HTMLElement>('[data-index]')?.dataset.index
       if (raw === undefined) {
         return null
       }
@@ -148,7 +145,6 @@ export function useFileExplorerKeys(opts: {
     )
 
     const isDirExpanded = (path: string): boolean => expandedPathsRef.current.has(path)
-    const previewScheduler = createFileExplorerPreviewScheduler(() => previewNodeRef.current)
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (!rightSidebarOpen || rightSidebarTab !== 'explorer' || inlineInputRef.current) {
@@ -166,7 +162,7 @@ export function useFileExplorerKeys(opts: {
       ) {
         return
       }
-      if (rightSidebarExplorerView !== 'files' || shouldIgnoreFileExplorerKeyTarget(e.target)) {
+      if (!explorerFilesActive || shouldIgnoreFileExplorerKeyTarget(e.target)) {
         return
       }
 
@@ -220,8 +216,8 @@ export function useFileExplorerKeys(opts: {
               toggleDir: toggleDirRef.current,
               scrollToIndex: scrollToIndexRef.current,
               focusRowAtIndex: rowFocus.focusRowAtIndex,
-              onNavigateNode: previewScheduler.schedule,
-              cancelPendingPreview: previewScheduler.cancel
+              onNavigateNode: preview.schedule,
+              cancelPendingPreview: preview.cancel
             }
           },
           e
@@ -243,7 +239,7 @@ export function useFileExplorerKeys(opts: {
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
         e.preventDefault()
-        previewScheduler.cancel()
+        preview.cancel()
         activateNodeRef.current(node)
         return
       }
@@ -313,8 +309,14 @@ export function useFileExplorerKeys(opts: {
     addAppKeyListener('keydown', onKeyDown)
     return () => {
       rowFocus.cancel()
-      previewScheduler.cancel()
       removeAppKeyListener('keydown', onKeyDown)
     }
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    explorerFilesActive,
+    rightSidebarOpen,
+    rightSidebarTab,
+    opts.containerRef,
+    preview
+  ])
 }
