@@ -50,6 +50,7 @@ export type WatchRefs = {
   activeResyncByWatchKeyRef: RefObject<Map<string, () => void>>
   flushDeferredRef: RefObject<((events: FsChangeEvent[], needsFullRefresh: boolean) => void) | null>
   consumeCoverageDebtRef: RefObject<(() => void) | null>
+  refreshOnFileUpdateRef?: RefObject<boolean>
 }
 export type UseFileExplorerWatchParams = {
   /** The listening path: stays set while a Files search covers the tree. */
@@ -72,6 +73,7 @@ export type UseFileExplorerWatchParams = {
   dragSourcePath: string | null
   isNativeDragOver: boolean
   operationOwner?: FileExplorerOperationOwner
+  refreshOnFileUpdate?: boolean
 }
 
 /** Reconcile tree caches from fs:changed; useEditorExternalWatch owns the watch IPC lifecycle. */
@@ -94,7 +96,8 @@ export function useFileExplorerWatch({
   inlineInput,
   dragSourcePath,
   isNativeDragOver,
-  operationOwner
+  operationOwner,
+  refreshOnFileUpdate = false
 }: UseFileExplorerWatchParams): void {
   // Subscribe by worktree ownership; focused host is only a legacy default.
   const activeRuntimeEnvironmentId = useAppStore((s) =>
@@ -131,6 +134,8 @@ export function useFileExplorerWatch({
   const isNativeDragOverRef = useRef(isNativeDragOver)
   isNativeDragOverRef.current = isNativeDragOver
 
+  const refreshOnFileUpdateRef = useRef(refreshOnFileUpdate)
+
   // A discarded render must not retire purge keys or let an old wave pass admission.
   const committedRef = useRef({ activeWorktreeId, worktreePath, rightSidebarOpen })
   const refreshDirRef = useRef(refreshDir)
@@ -155,6 +160,7 @@ export function useFileExplorerWatch({
     committedRef.current = { activeWorktreeId, worktreePath, rightSidebarOpen }
     refreshTreeRef.current = refreshTree
     refreshDirRef.current = refreshDir
+    refreshOnFileUpdateRef.current = refreshOnFileUpdate
   })
 
   const deferredRef = useRef(new FileWatchEventBuffer())
@@ -205,7 +211,8 @@ export function useFileExplorerWatch({
         debtLedgerRef,
         activeResyncByWatchKeyRef,
         flushDeferredRef,
-        consumeCoverageDebtRef
+        consumeCoverageDebtRef,
+        refreshOnFileUpdateRef
       }
     })
   }, [
