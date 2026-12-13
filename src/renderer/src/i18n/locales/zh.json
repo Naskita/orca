@@ -27642,6 +27642,20 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
+    },
+    "sort": {
+      "sortByLabel": "排序依据",
+      "orderLabel": "排序方向",
+      "byName": "名称",
+      "byModified": "修改时间",
+      "byCreated": "创建时间",
+      "byType": "类型",
+      "ascending": "升序 (A–Z)",
+      "descending": "降序 (Z–A)",
+      "newestFirst": "最新优先",
+      "oldestFirst": "最早优先",
+      "foldersFirst": "文件夹置顶",
+      "tooltip": "排序：{{by}}（{{direction}}）"
     }
   },
   "sparsePreset": {
@@ -30672,7 +30686,18 @@
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。"
     },
     "files": {
-      "tab": "文件"
+      "tab": "文件",
+      "foldersHeading": "文件夹",
+      "botFilesTitle": "BOT 文件",
+      "addFolder": "添加文件夹",
+      "addFolderAction": "添加文件夹…",
+      "addManagedFolderTooltip": "添加此 BOT 管理的文件夹",
+      "removeFolderAria": "移除 {{name}}",
+      "removeFolderTooltip": "从 BOT 文件夹中移除",
+      "maxFoldersReached": "每个 BOT 最多可添加 {{max}} 个文件夹。",
+      "alreadyBotHome": "该文件夹已是此 BOT 自身的文件夹。",
+      "addFolderFailed": "无法添加文件夹。",
+      "removeFolderFailed": "无法移除文件夹。"
     },
     "upcoming": {
       "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",

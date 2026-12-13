@@ -84,7 +84,8 @@ export function registerFilesystemReadHandlers(
               args.dirPath,
               entries,
               args.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
-              (path) => resolveLocalListRequestPath(path, args.access, store)
+              (path) => resolveLocalListRequestPath(path, args.access, store),
+              dirPath
             )
             return sortDirEntries(mapped)
           },
