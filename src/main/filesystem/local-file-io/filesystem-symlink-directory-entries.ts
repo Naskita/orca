@@ -25,10 +25,11 @@ export function classifyFilesystemDirectoryEntries(
   entries: readonly Dirent[],
   followSymlinks: boolean,
   authorize: (path: string) => Promise<string>,
-  resolvedDirPath: string = dirPath
+  resolvedDirPath: string = dirPath,
+  includeMetadata = false
 ): Promise<DirEntry[]> {
-  const collectTimestamps = entries.length <= MAX_STAT_ENTRIES
-  return mapWithConcurrency(entries, 16, async (entry) => {
+  const collectTimestamps = includeMetadata && entries.length <= MAX_STAT_ENTRIES
+  return mapWithConcurrency(entries, includeMetadata ? 16 : 8, async (entry) => {
     const isSymlink = entry.isSymbolicLink()
     let isDirectory = !isSymlink && entry.isDirectory()
     let timestamps: { mtimeMs?: number; birthtimeMs?: number } = {}

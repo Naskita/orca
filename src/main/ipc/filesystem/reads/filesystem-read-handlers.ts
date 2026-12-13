@@ -62,6 +62,7 @@ export function registerFilesystemReadHandlers(
         dirPath: string
         connectionId?: string
         followSymlinks?: boolean
+        includeMetadata?: boolean
         /** A user act (open or Retry); may start a stopped WSL distro. */
         wakeWslDistro?: boolean
         access?: LocalFileAccess
@@ -85,7 +86,8 @@ export function registerFilesystemReadHandlers(
               entries,
               args.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
               (path) => resolveLocalListRequestPath(path, args.access, store),
-              dirPath
+              dirPath,
+              args.includeMetadata === true
             )
             return sortDirEntries(mapped)
           },

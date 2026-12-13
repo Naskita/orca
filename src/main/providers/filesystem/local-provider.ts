@@ -134,7 +134,8 @@ export function createLocalFilesystemProvider(
         entries,
         readOptions.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
         (path) => resolveAuthorizedPath(path, store),
-        authorizedDirPath
+        authorizedDirPath,
+        readOptions.includeMetadata === true
       )
     },
     readDocPreviewFile: readAuthorizedDocPreviewFile,

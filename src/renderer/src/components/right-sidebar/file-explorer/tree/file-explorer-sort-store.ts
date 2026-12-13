@@ -65,6 +65,10 @@ function subscribe(listener: () => void): () => void {
   }
 }
 
+export function getFileExplorerSortOrder(): FileExplorerSortOrder {
+  return getSnapshot()
+}
+
 export function setFileExplorerSortOrder(next: FileExplorerSortOrder): void {
   const sanitized = sanitizeFileExplorerSortOrder(next)
   if (fileExplorerSortOrdersEqual(getSnapshot(), sanitized)) {
@@ -100,28 +104,43 @@ export function useFileExplorerSortOrder(): [
   return [sortOrder, setSortOrder]
 }
 
-/** Triggers one quiet refresh if time sort activates while cached root rows lack timestamps. */
+/** Triggers one quiet refresh if time sort activates while cached directories lack timestamps. */
 export function useFileExplorerSortTimestampRefresh(
   sortBy: FileExplorerSortBy,
   displayRootPath: string | null,
   dirCache: Readonly<Record<string, DirCache>>,
   refreshTree: () => Promise<unknown>
 ): void {
-  const refreshKeyRef = useRef<string | null>(null)
-  const rootChildren = displayRootPath ? dirCache[displayRootPath]?.children : undefined
-  const missingTimestamps =
-    isTimeSortBy(sortBy) &&
-    Boolean(rootChildren?.length) &&
-    rootChildren!.every((child) => child.mtimeMs === undefined)
+  const attemptedPathsRef = useRef<Set<string>>(new Set())
+  const lastRootRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!missingTimestamps || !displayRootPath) {
+    if (lastRootRef.current !== displayRootPath) {
+      lastRootRef.current = displayRootPath
+      attemptedPathsRef.current.clear()
+    }
+    if (!isTimeSortBy(sortBy) || !displayRootPath) {
       return
     }
-    const refreshKey = `${displayRootPath}\0${sortBy}`
-    if (refreshKeyRef.current === refreshKey) {
-      return
+    const rootChildren = dirCache[displayRootPath]?.children
+    const rootAlreadyLacksTimestamps =
+      attemptedPathsRef.current.has(displayRootPath) &&
+      Boolean(rootChildren?.length) &&
+      rootChildren!.every((child) => child.mtimeMs === undefined)
+    let needsRefresh = false
+    for (const [dirPath, entry] of Object.entries(dirCache)) {
+      if (entry.children.some((child) => child.mtimeMs !== undefined)) {
+        attemptedPathsRef.current.delete(dirPath)
+      } else if (
+        entry.children.length > 0 &&
+        !rootAlreadyLacksTimestamps &&
+        !attemptedPathsRef.current.has(dirPath)
+      ) {
+        attemptedPathsRef.current.add(dirPath)
+        needsRefresh = true
+      }
     }
-    refreshKeyRef.current = refreshKey
-    void refreshTree()
-  }, [missingTimestamps, displayRootPath, sortBy, refreshTree])
+    if (needsRefresh) {
+      void refreshTree()
+    }
+  }, [dirCache, displayRootPath, sortBy, refreshTree])
 }
