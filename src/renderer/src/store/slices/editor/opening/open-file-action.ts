@@ -97,6 +97,9 @@ export function createOpenFileAction(
             token: takeNextEditorFocusRequestToken()
           }
         })
+      } else if (options?.selection !== 'none' && get().pendingEditorFocusRequest !== null) {
+        // A foreground non-focus open (e.g. Explorer preview) supersedes any earlier unconsumed focus handoff.
+        set({ pendingEditorFocusRequest: null })
       }
       // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
       const view = (get().unifiedTabsByWorktree?.[editorItemWorktreeId] ?? []).find(
