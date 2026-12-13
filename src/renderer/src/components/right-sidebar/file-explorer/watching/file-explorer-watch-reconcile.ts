@@ -97,6 +97,7 @@ export function processFileExplorerFsPayload(
   const dirsToRefresh = new Set<string>()
   // A folder recreated without a delete event keeps its cached row (and any read error) until reread.
   const createdCachedDirs = new Set<string>()
+  const staleTimestampChildrenByDir = new Map<string, Set<string>>()
   let hasLinkedCache: boolean | undefined
   let cachedDirKeys: string[] | undefined
   let cachedDirPathIndex: ReadonlyMap<string, string> | undefined
@@ -207,13 +208,17 @@ export function processFileExplorerFsPayload(
       }
 
       // Windows can classify a new file as update; existing file updates invalidate the parent only when sorting by modified time.
-      if (
-        cachedParent &&
-        !dirsToRefresh.has(cachedParent) &&
-        (args.refreshOnFileUpdate === true ||
-          !cachedDirectoryChild(cache, cachedParent, normalizedPath))
-      ) {
-        dirsToRefresh.add(cachedParent)
+      if (cachedParent && !dirsToRefresh.has(cachedParent)) {
+        if (args.refreshOnFileUpdate === true || !updatedChild) {
+          dirsToRefresh.add(cachedParent)
+        } else if (updatedChild.mtimeMs !== undefined) {
+          let stalePaths = staleTimestampChildrenByDir.get(cachedParent)
+          if (!stalePaths) {
+            stalePaths = new Set<string>()
+            staleTimestampChildrenByDir.set(cachedParent, stalePaths)
+          }
+          stalePaths.add(updatedChild.path)
+        }
       }
     }
   }
@@ -232,6 +237,40 @@ export function processFileExplorerFsPayload(
     }
   }
 
+  if (staleTimestampChildrenByDir.size > 0) {
+    const dirsWithStaleChildren = new Map<string, Set<string>>()
+    for (const [dirPath, stalePaths] of staleTimestampChildrenByDir) {
+      if (!dirsToRefresh.has(dirPath)) {
+        dirsWithStaleChildren.set(dirPath, stalePaths)
+      }
+    }
+    if (dirsWithStaleChildren.size > 0) {
+      args.setDirCache((prev) => {
+        let changed = false
+        const next: Record<string, DirCache> = { ...prev }
+        for (const [dirPath, stalePaths] of dirsWithStaleChildren) {
+          const entry = prev[dirPath]
+          if (!entry) {
+            continue
+          }
+          let entryChanged = false
+          const children = entry.children.map((child) => {
+            if (!stalePaths.has(child.path) || child.mtimeMs === undefined) {
+              return child
+            }
+            entryChanged = true
+            const { mtimeMs: _stale, ...rest } = child
+            return rest
+          })
+          if (entryChanged) {
+            changed = true
+            next[dirPath] = { ...entry, children }
+          }
+        }
+        return changed ? next : prev
+      })
+    }
+  }
   const rootPath = normalizeExplorerAbsolutePath(currentWorktreePath)
   for (const dirPath of dirsToRefresh) {
     const isRoot =
