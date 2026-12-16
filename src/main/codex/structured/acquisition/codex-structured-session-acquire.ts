@@ -1,6 +1,6 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
-import { withDispatchOriginator } from '../launch/codex-dispatch-launch'
+import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { codexRunAccount, withLaunchModel } from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
@@ -130,7 +130,7 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
-    const launch = withDispatchOriginator(withLaunchModel(resolvedLaunch, acquireInput.options))
+    const launch = withOrcaChatOriginator(withLaunchModel(resolvedLaunch, acquireInput.options))
     acquisitions.assertCurrent(sessionId, attempt)
     const startup = { attempt, signal: acquireInput.signal }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)

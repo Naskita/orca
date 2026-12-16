@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
-import { withDispatchOriginator } from '../launch/codex-dispatch-launch'
+import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
 
 it('keeps simultaneous dispatches attached to one clean parent and never copies a later conversation', async () => {
@@ -58,6 +58,9 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
     expect(second.thread?.attachedToThreadId).toBe(parent)
     expect(second.threadId).not.toBe(first.threadId)
     expect((await open('term_a')).thread?.attachedToThreadId).toBeUndefined()
+    const bot = await openCodexThread(connection, { ...launch, botChat: true }, 1000)
+    expect(bot.thread?.attachedToThreadId).toBe(parent)
+    expect(bot.threadId).not.toBe(first.threadId)
     const original = parents.get(String(parent))!
     original.preview = 'An unrelated user message'
     const next = await open('structworker_c')
@@ -68,7 +71,7 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
   }
 })
 
-it('drops an outer Codex originator only when spawning a durable dispatch', () => {
+it('drops an outer Codex originator only for persistent bot chats and dispatches', () => {
   const launch = {
     cwd: '/workspace',
     command: 'codex',
@@ -79,12 +82,15 @@ it('drops an outer Codex originator only when spawning a durable dispatch', () =
     envToDelete: ['TEMP_UNUSED'],
     commandEnv: { ORCA_TERMINAL_HANDLE: 'structworker_a' }
   }
-  const worker = withDispatchOriginator(launch)
+  const worker = withOrcaChatOriginator(launch)
   expect(worker.env).toEqual({ LANG: 'C' })
   expect(worker.envToDelete).toEqual(['TEMP_UNUSED', 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE'])
   expect(launch.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE).toBe('Codex Desktop')
   const manual = { ...launch, commandEnv: { ORCA_TERMINAL_HANDLE: 'term_a' } }
   const ephemeral = { ...launch, ephemeral: true as const }
-  expect(withDispatchOriginator(manual)).toBe(manual)
-  expect(withDispatchOriginator(ephemeral)).toBe(ephemeral)
+  expect(withOrcaChatOriginator(manual)).toBe(manual)
+  expect(withOrcaChatOriginator(ephemeral)).toBe(ephemeral)
+  expect(withOrcaChatOriginator({ ...manual, botChat: true }).env).toEqual({ LANG: 'C' })
+  const look = { ...manual, ephemeral: true as const, botChat: true as const }
+  expect(withOrcaChatOriginator(look)).toBe(look)
 })

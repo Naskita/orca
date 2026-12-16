@@ -4,7 +4,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { isDurableDispatch } from '../launch/codex-dispatch-launch'
+import { shouldAttachOrcaChat } from '../launch/codex-dispatch-launch'
 import { openAttachedDispatch } from './codex-dispatch-parent'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
@@ -104,6 +104,7 @@ export async function openCodexThread(
     threadConfig?: Record<string, unknown>
     commandEnv?: Record<string, string>
     developerInstructions?: string
+    botChat?: boolean
     ephemeral?: boolean
     resumeEvidence?: CodexResumeEvidence
   },
@@ -130,7 +131,7 @@ export async function openCodexThread(
         ? { developerInstructions: launch.developerInstructions }
         : {})
     }
-    if (isDurableDispatch(launch)) {
+    if (shouldAttachOrcaChat(launch)) {
       return openAttachedDispatch(connection, launch.codexHome, settings, timeoutMs, signal)
     }
     return connection.request('thread/start', settings, { timeoutMs })
