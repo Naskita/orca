@@ -1,8 +1,9 @@
-import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readFile, writeFile, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
@@ -82,7 +83,13 @@ async function dispatchParent(marker: string, request: Request): Promise<string>
     if (!(await cleanParent(request, threadId))) {
       throw new Error('Codex did not persist a clean dispatch parent')
     }
-    writeFileAtomically(marker, threadId, { mode: 0o600 })
+    const temporary = `${marker}.${randomUUID()}.tmp`
+    try {
+      await writeFile(temporary, threadId, { mode: 0o600, flag: 'wx' })
+      await renameWithWindowsRetry(temporary, marker)
+    } finally {
+      await rm(temporary, { force: true })
+    }
     return threadId
   } finally {
     await request('thread/unsubscribe', { threadId })

@@ -1,5 +1,6 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
+import { withDispatchOriginator } from '../launch/codex-dispatch-launch'
 import { codexRunAccount, withLaunchModel } from '../launch/codex-structured-launch-resolution'
 import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
@@ -61,11 +62,10 @@ export async function acquireCodexStructuredSession(input: {
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
 }): Promise<AgentSessionAcquisition> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
-  const sessionId = acquireInput.identity.sessionId
+  const { sessionId, providerHandle: provenHandle } = acquireInput.identity
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
   const acquisition = attempt.window
   let unbindReadingControl: (() => void) | undefined
-  const provenHandle = acquireInput.identity.providerHandle
   let primaryThreadId =
     provenHandle &&
     isAgentSessionProviderHandleInNamespace(provenHandle, CODEX_STRUCTURED_HANDLE_NAMESPACE)
@@ -130,7 +130,7 @@ export async function acquireCodexStructuredSession(input: {
       .catch((error: unknown) => {
         throw launchPreparationFailure(error)
       })
-    const launch = withLaunchModel(resolvedLaunch, acquireInput.options)
+    const launch = withDispatchOriginator(withLaunchModel(resolvedLaunch, acquireInput.options))
     acquisitions.assertCurrent(sessionId, attempt)
     const startup = { attempt, signal: acquireInput.signal }
     const open = codexConnectionOpener(deps, sessionId, launch, startup)

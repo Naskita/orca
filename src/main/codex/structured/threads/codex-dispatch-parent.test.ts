@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it } from 'vitest'
+import { withDispatchOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
 
 it('keeps simultaneous dispatches attached to one clean parent and never copies a later conversation', async () => {
@@ -65,4 +66,25 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
   } finally {
     await rm(home, { force: true, recursive: true })
   }
+})
+
+it('drops an outer Codex originator only when spawning a durable dispatch', () => {
+  const launch = {
+    cwd: '/workspace',
+    command: 'codex',
+    args: ['app-server'],
+    codexHome: null,
+    resumeThreadId: null,
+    env: { CODEX_INTERNAL_ORIGINATOR_OVERRIDE: 'Codex Desktop', LANG: 'C' },
+    envToDelete: ['TEMP_UNUSED'],
+    commandEnv: { ORCA_TERMINAL_HANDLE: 'structworker_a' }
+  }
+  const worker = withDispatchOriginator(launch)
+  expect(worker.env).toEqual({ LANG: 'C' })
+  expect(worker.envToDelete).toEqual(['TEMP_UNUSED', 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE'])
+  expect(launch.env.CODEX_INTERNAL_ORIGINATOR_OVERRIDE).toBe('Codex Desktop')
+  const manual = { ...launch, commandEnv: { ORCA_TERMINAL_HANDLE: 'term_a' } }
+  const ephemeral = { ...launch, ephemeral: true as const }
+  expect(withDispatchOriginator(manual)).toBe(manual)
+  expect(withDispatchOriginator(ephemeral)).toBe(ephemeral)
 })
