@@ -1,4 +1,5 @@
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
+import type { DirEntry, ReadDirArgs } from '../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
@@ -49,14 +50,7 @@ export const fsApi = {
     length: number
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('fs:readFileChunk', args),
-  readDir: (args: {
-    dirPath: string
-    connectionId?: string
-    followSymlinks?: boolean
-    wakeWslDistro?: boolean
-    access?: LocalFileAccess
-  }): Promise<{ name: string; isDirectory: boolean; isSymlink: boolean }[]> =>
-    ipcRenderer.invoke('fs:readDir', args),
+  readDir: (args: ReadDirArgs): Promise<DirEntry[]> => ipcRenderer.invoke('fs:readDir', args),
   readFile: (args: {
     filePath: string
     connectionId?: string

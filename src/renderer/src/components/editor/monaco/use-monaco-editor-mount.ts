@@ -11,12 +11,12 @@ import { ensureMarkdownDocCompletionProvider } from '../markdown-source-tools/mo
 import { clampMonacoAutoHeight } from './monaco-auto-height'
 import { installMonacoE2EProbe } from './monaco-e2e-probe'
 import { modelRevealPosition } from './monaco-reveal-range'
+import { resolveMonacoMountFocus } from './use-monaco-pending-focus'
 import { useEditorAutoFocusOwnerRef } from '../commands/editor-command-owner-context'
 import { installMonacoEditorInputBindings } from './monaco-editor-input-bindings'
 import type { MonacoEditorMountParams } from './monaco-editor-mount-params'
 import {
   installMonacoViewStateTracking,
-  resolveMountedEditorAutoFocus,
   restoreMonacoViewState
 } from './monaco-view-state-persistence'
 import {
@@ -240,7 +240,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         restoreMonacoViewState(editorInstance, viewStateKey, () => false)
         return
       }
-      const canFocus = resolveMountedEditorAutoFocus({
+      const canFocus = resolveMonacoMountFocus({
         fileId,
         worktreeId,
         viewStateId,

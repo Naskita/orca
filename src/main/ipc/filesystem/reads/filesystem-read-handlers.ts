@@ -10,7 +10,7 @@ import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { readdir, stat } from 'node:fs/promises'
 import { statWithoutArchiveLock } from '../../../filesystem/asar-transparent-fs'
-import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
+import type { DirEntry, ReadDirArgs } from '../../../../shared/file-listing/directory-entry'
 import type { PathStat } from '../../../../shared/file-access/path-stat'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
@@ -54,56 +54,45 @@ export function registerFilesystemReadHandlers(
   registerSymlinkReadHandlers(context, ipc)
   const { store } = context
 
-  ipc.handle(
-    'fs:readDir',
-    async (
-      _event,
-      args: {
-        dirPath: string
-        connectionId?: string
-        followSymlinks?: boolean
-        /** A user act (open or Retry); may start a stopped WSL distro. */
-        wakeWslDistro?: boolean
-        access?: LocalFileAccess
+  ipc.handle('fs:readDir', async (_event, args: ReadDirArgs): Promise<DirEntry[]> => {
+    // Record throw site and redacted path shape because fs:readDir IPC errors otherwise lack context.
+    let throwSite: ReadDirThrowSite = 'authorize'
+    try {
+      if (args.connectionId) {
+        throwSite = 'ssh-provider'
+        throw new SshHostNotServedError(args.connectionId)
       }
-    ): Promise<DirEntry[]> => {
-      // Record throw site and redacted path shape because fs:readDir IPC errors otherwise lack context.
-      let throwSite: ReadDirThrowSite = 'authorize'
-      try {
-        if (args.connectionId) {
-          throwSite = 'ssh-provider'
-          throw new SshHostNotServedError(args.connectionId)
-        }
-        return await guardWslUncPathAccess(
-          args.dirPath,
-          async () => {
-            const dirPath = await resolveLocalListRequestPath(args.dirPath, args.access, store)
-            throwSite = 'readdir'
-            const entries = await readdir(windowsFsPath(dirPath), { withFileTypes: true })
-            const mapped = await classifyFilesystemDirectoryEntries(
-              args.dirPath,
-              entries,
-              args.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
-              (path) => resolveLocalListRequestPath(path, args.access, store)
-            )
-            return sortDirEntries(mapped)
-          },
-          { wake: args.wakeWslDistro === true }
-        )
-      } catch (error: unknown) {
-        recordCrashBreadcrumb(
-          'fs_readdir_error',
-          buildReadDirErrorBreadcrumb({
-            dirPath: args.dirPath,
-            connectionId: args.connectionId,
-            throwSite,
-            error
-          })
-        )
-        throw await explainRefusedReadDir(error, args, store)
-      }
+      return await guardWslUncPathAccess(
+        args.dirPath,
+        async () => {
+          const dirPath = await resolveLocalListRequestPath(args.dirPath, args.access, store)
+          throwSite = 'readdir'
+          const entries = await readdir(windowsFsPath(dirPath), { withFileTypes: true })
+          const mapped = await classifyFilesystemDirectoryEntries(
+            args.dirPath,
+            entries,
+            args.followSymlinks ?? store.getSettings().followSymlinkedDirectories ?? false,
+            (path) => resolveLocalListRequestPath(path, args.access, store),
+            dirPath,
+            args.includeMetadata === true
+          )
+          return sortDirEntries(mapped)
+        },
+        { wake: args.wakeWslDistro === true }
+      )
+    } catch (error: unknown) {
+      recordCrashBreadcrumb(
+        'fs_readdir_error',
+        buildReadDirErrorBreadcrumb({
+          dirPath: args.dirPath,
+          connectionId: args.connectionId,
+          throwSite,
+          error
+        })
+      )
+      throw await explainRefusedReadDir(error, args, store)
     }
-  )
+  })
 
   ipc.handle(
     'fs:readFile',

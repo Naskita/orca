@@ -4,7 +4,7 @@ import type { PathStat } from '../../../shared/file-access/path-stat'
 import type { RuntimeFileReadChunkResult } from '../../../shared/file-content/runtime-file-read'
 import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
 import type { PdfExportResult } from '../../../shared/document-preview/pdf-export-failure-copy'
-import type { DirEntry } from '../../../shared/file-listing/directory-entry'
+import type { DirEntry, ReadDirArgs } from '../../../shared/file-listing/directory-entry'
 import type {
   FsChangedPayload,
   FsWatchPausedPayload
@@ -67,14 +67,7 @@ export type FilesystemApi = {
       length: number
       wakeWslDistro?: boolean
     }) => Promise<RuntimeFileReadChunkResult>
-    readDir: (args: {
-      dirPath: string
-      connectionId?: string
-      followSymlinks?: boolean
-      /** A user act (open or Retry); may start a stopped WSL distro. */
-      wakeWslDistro?: boolean
-      access?: LocalFileAccess
-    }) => Promise<DirEntry[]>
+    readDir: (args: ReadDirArgs) => Promise<DirEntry[]>
     readFile: (args: {
       filePath: string
       connectionId?: string
