@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto'
-import { readFile, writeFile, rm } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { renameWithWindowsRetry } from '../../../filesystem/windows-rename-retry'
-import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
+import { basename, dirname, resolve } from 'node:path'
+import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../shared/concurrency/abort-signal-reason'
+import { codexRefusedThreadServer } from '../../../bots/bot-tools-codex-conflicts'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -12,6 +12,7 @@ import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
 
 const PARENT_SOURCE = 'orca_dispatch_parent'
+const UNSUBSCRIBE_TIMEOUT_MS = 5_000
 type Request = (method: string, params: Record<string, unknown>) => Promise<unknown>
 
 async function cleanParent(request: Request, threadId: string): Promise<boolean> {
@@ -47,19 +48,23 @@ async function cleanParent(request: Request, threadId: string): Promise<boolean>
   return Array.isArray(page.data) && page.data.length === 0 && !page.nextCursor
 }
 
-async function dispatchParent(marker: string, request: Request): Promise<string> {
-  const saved = await readFile(marker, 'utf8').catch((error: unknown) => {
-    if (isDefinitiveAbsence(error)) {
-      return null
-    }
-    throw error
-  })
+// Each Orca runtime creates its own sources. Only an idle source may be reused.
+// Saved chats resume by their child ID and do not depend on this cache.
+const idleParents = new Map<string, string>()
+const starts = new Map<string, Promise<void>>()
+
+async function dispatchParent(
+  home: string,
+  saved: string | undefined,
+  request: Request,
+  unsubscribe: (threadId: string) => Promise<unknown>
+): Promise<string> {
   if (saved && (await cleanParent(request, saved))) {
     return saved
   }
 
   const parent = await request('thread/start', {
-    cwd: dirname(marker),
+    cwd: home,
     config: { thread_unload_delay_secs: 0 },
     historyMode: 'paginated',
     threadSource: PARENT_SOURCE
@@ -83,16 +88,9 @@ async function dispatchParent(marker: string, request: Request): Promise<string>
     if (!(await cleanParent(request, threadId))) {
       throw new Error('Codex did not persist a clean dispatch parent')
     }
-    const temporary = `${marker}.${randomUUID()}.tmp`
-    try {
-      await writeFile(temporary, threadId, { mode: 0o600, flag: 'wx' })
-      await renameWithWindowsRetry(temporary, marker)
-    } finally {
-      await rm(temporary, { force: true })
-    }
     return threadId
   } finally {
-    await request('thread/unsubscribe', { threadId })
+    await unsubscribe(threadId)
   }
 }
 
@@ -107,19 +105,48 @@ export async function openAttachedDispatch(
     throwIfSignalAborted(signal)
     return connection.request(method, params, { timeoutMs })
   }
-  const marker = join(home || getSystemCodexHomePath(), '.orca-dispatch', 'parent')
-  // Codex also takes the source writer lock when forking an unloaded parent.
-  return withFileTransactionLock(marker, async () => {
-    const threadId = await dispatchParent(marker, request)
-    const result = await request('thread/fork', {
-      ...settings,
-      threadId,
-      attachToSource: true,
-      excludeTurns: true
-    })
-    if (readRecord(readRecord(result).thread).attachedToThreadId !== threadId) {
+  // An aborted start can still own a subscription on a shared server.
+  const unsubscribe = (threadId: string) =>
+    connection.request('thread/unsubscribe', { threadId }, { timeoutMs: UNSUBSCRIBE_TIMEOUT_MS })
+  const key = resolve(home || getSystemCodexHomePath())
+  const work = runKeyedSerializedOperation(starts, key, async () => {
+    throwIfSignalAborted(signal)
+    const saved = idleParents.get(key)
+    idleParents.delete(key)
+    const threadId = await waitForPromiseWithSignal(
+      dispatchParent(key, saved, request, unsubscribe),
+      signal
+    )
+    throwIfSignalAborted(signal)
+    // A timed-out fork can still complete on the server. Never publish that source
+    // again, even if a late reply arrives after a successor has started.
+    let result: unknown
+    try {
+      result = await waitForPromiseWithSignal(
+        request('thread/fork', {
+          ...settings,
+          threadId,
+          attachToSource: true,
+          excludeTurns: true
+        }),
+        signal
+      )
+    } catch (error) {
+      // An explicit MCP configuration refusal opened nothing. Keep the source for the retry.
+      if (!signal?.aborted && codexRefusedThreadServer(error, readRecord(settings.config))) {
+        idleParents.set(key, threadId)
+      }
+      throw error
+    }
+    throwIfSignalAborted(signal)
+    if (
+      !readCodexThreadId(result) ||
+      readRecord(readRecord(result).thread).attachedToThreadId !== threadId
+    ) {
       throw new Error('Codex did not attach the worker to its dispatch parent')
     }
+    idleParents.set(key, threadId)
     return result
   })
+  return waitForPromiseWithSignal(work, signal)
 }
