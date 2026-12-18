@@ -193,19 +193,21 @@ export function useFileExplorerPreviewScheduler(
   const selectedPathRef = useRef(selectedPath)
   const schedulerRef = useRef<ReturnType<typeof createFileExplorerPreviewScheduler> | null>(null)
   const schedule = useCallback((node: TreeNode, options: { repeat: boolean }) => {
-    schedulerRef.current ??= createFileExplorerPreviewScheduler({
-      getPreview: () => previewNodeRef.current,
-      getActiveWorktreeId: () => activeWorktreeIdRef.current,
-      getSelectedPath: () => selectedPathRef.current,
-      isExplorerFocused: () => {
-        const container = containerRef.current.current
-        return (
-          container !== null &&
-          typeof document !== 'undefined' &&
-          container.contains(document.activeElement)
-        )
-      }
-    })
+    if (schedulerRef.current === null) {
+      schedulerRef.current = createFileExplorerPreviewScheduler({
+        getPreview: () => previewNodeRef.current,
+        getActiveWorktreeId: () => activeWorktreeIdRef.current,
+        getSelectedPath: () => selectedPathRef.current,
+        isExplorerFocused: () => {
+          const container = containerRef.current.current
+          return (
+            container !== null &&
+            typeof document !== 'undefined' &&
+            container.contains(document.activeElement)
+          )
+        }
+      })
+    }
     schedulerRef.current.schedule(node, options)
   }, [])
   const cancel = useCallback(() => {
