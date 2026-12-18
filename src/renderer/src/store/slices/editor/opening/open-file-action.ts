@@ -46,7 +46,16 @@ export function createOpenFileAction(
       }
       intent.register(scratch.editorItemFileId)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      return {
+        ...patch,
+        pendingMarkdownAnchor: null,
+        // Retire the old focus handoff before a delayed tab can consume a newer request.
+        ...(!options?.focusEditor &&
+        options?.selection !== 'none' &&
+        s.pendingEditorFocusRequest?.worktreeId === editorItemWorktreeId
+          ? { pendingEditorFocusRequest: null }
+          : {})
+      }
     })
     if (scratch.refused) {
       intent.finish(null)
@@ -97,9 +106,6 @@ export function createOpenFileAction(
             token: takeNextEditorFocusRequestToken()
           }
         })
-      } else if (options?.selection !== 'none' && get().pendingEditorFocusRequest !== null) {
-        // A foreground non-focus open (e.g. Explorer preview) supersedes any earlier unconsumed focus handoff.
-        set({ pendingEditorFocusRequest: null })
       }
       // Why: openWorkspaceEditorItem falls back to the file id when no tab exists; that is not a view.
       const view = (get().unifiedTabsByWorktree?.[editorItemWorktreeId] ?? []).find(
