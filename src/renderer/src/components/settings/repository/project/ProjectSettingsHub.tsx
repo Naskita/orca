@@ -85,7 +85,18 @@ type ProjectSettingsHubProps = {
   removeSection: React.ReactNode
 }
 
-export function ProjectSettingsHub({
+type IsolatedProjectSettings = { isolatedProject: React.ReactNode }
+
+export function ProjectSettingsHub(
+  props: ProjectSettingsHubProps | IsolatedProjectSettings
+): React.JSX.Element {
+  if ('isolatedProject' in props) {
+    return <div className="space-y-7">{props.isolatedProject}</div>
+  }
+  return <ConfiguredProjectSettings {...props} />
+}
+
+function ConfiguredProjectSettings({
   repo,
   project,
   yamlHooks,
