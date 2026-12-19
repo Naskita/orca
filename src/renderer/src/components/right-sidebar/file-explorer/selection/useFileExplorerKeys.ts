@@ -202,6 +202,9 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      const focusedButton = document.activeElement
+      const segmentPath =
+        focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
         applyFileExplorerNavigation(
           {
@@ -235,6 +238,7 @@ export function useFileExplorerKeys(opts: {
         document.activeElement.closest('[data-explorer-toolbar]') !== null
       const focused = findFocusedIndex()
       const node =
+        (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
@@ -245,19 +249,19 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (node && !node.outsideProject) {
-        if (
-          !inToolbar &&
-          e.key === 'Enter' &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.shiftKey
-        ) {
-          e.preventDefault()
-          startRenameRef.current(node)
-          return
-        }
+      if (
+        node &&
+        !node.outsideProject &&
+        !inToolbar &&
+        e.key === 'Enter' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault()
+        startRenameRef.current(node)
+        return
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
@@ -291,17 +295,11 @@ export function useFileExplorerKeys(opts: {
       if (targetNodes.length === 0) {
         return
       }
-      if (wantsCopyRelativePath) {
+      const copyMode = wantsCopyRelativePath ? 'relative' : wantsCopyPath ? 'absolute' : null
+      if (copyMode) {
         e.preventDefault()
         window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
-        )
-        return
-      }
-      if (wantsCopyPath) {
-        e.preventDefault()
-        window.api.ui.writeClipboardText(
-          formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
+          formatFileExplorerPathsForClipboard(targetNodes, copyMode, pathOwnerRef.current)
         )
       }
     }

@@ -1,5 +1,5 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -36,7 +36,9 @@ import { folderRelativePathToIncludeGlob } from '../content-search/file-search-i
 import { FileExplorerSearchPane } from '../combined-search/FileExplorerSearchPane'
 import { useFileExplorerSearchControls } from '../combined-search/use-file-explorer-search-controls'
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
+import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
+import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
@@ -152,8 +154,17 @@ function FileExplorerFiles(): React.JSX.Element {
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
   const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
-  const hasNameFilter = searchActive
 
+  const [compactFolders, handleCompactFoldersChange] = useCompactFolders()
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const inlineInputState = useFileExplorerInlineInput({
+    activeWorktreeId,
+    displayRootPath,
+    worktreePath: visibleFilesWorktreePath,
+    expanded,
+    scrollRef,
+    refreshDir: tree.refreshDir
+  })
   const { rowProjection, ignoredByRelativePath, showGitIgnoredFiles, toggleGitIgnoredFiles } =
     useFileExplorerVisibleRowProjection(
       activeWorktreeId,
@@ -163,17 +174,18 @@ function FileExplorerFiles(): React.JSX.Element {
       activeRepoSupportsGit,
       showDotfiles,
       visibleFilesWorktreePath ? displayRootPath : null,
+      compactFolders,
+      inlineInputState.inlineInput?.existingPath ?? inlineInputState.inlineInput?.parentPath,
       sortOrder
     )
-  const rowExpandedPaths = expanded
   const visibleRowCount = rowProjection.getVisibleCount()
   const { refreshTree } = tree
   const manualRefresh = useFileExplorerManualRefresh(refreshTree)
   useFileExplorerSortTimestampRefresh(sortOrder.by, displayRootPath, tree.dirCache, refreshTree)
 
-  const canCollapseAll = !hasNameFilter && botFolderScope.hasExpandedInRoot(expanded)
+  const canCollapseAll = !searchActive && botFolderScope.hasExpandedInRoot(expanded)
   const handleCollapseAll = useCallback(() => {
-    if (!activeWorktreeId || hasNameFilter) {
+    if (!activeWorktreeId || searchActive) {
       return
     }
     if (botFolderScope.showsBotManagedFolders && worktreePath) {
@@ -186,7 +198,7 @@ function FileExplorerFiles(): React.JSX.Element {
     botFolderScope.showsBotManagedFolders,
     collapseAllDirs,
     collapseDirSubtree,
-    hasNameFilter,
+    searchActive,
     worktreePath
   ])
   const handleToggleDotfiles = useCallback(() => {
@@ -201,6 +213,8 @@ function FileExplorerFiles(): React.JSX.Element {
     : null
   // Keep effects above the null-path return so transient missing ownership cannot reset cache guards or SSH generations.
   const paneState = useFileExplorerTreePaneState({
+    scrollRef,
+    inlineInputState,
     onRevealOutsideRoot: rootNavigation.revealOutsideRoot,
     activeWorktreeId,
     activeRepo,
@@ -218,15 +232,12 @@ function FileExplorerFiles(): React.JSX.Element {
     selection,
     selectedNode,
     rowProjection,
-    rowExpandedPaths,
+    rowExpandedPaths: expanded,
     visibleRowCount,
     pathOwner: openInOwner,
     refreshOnFileUpdate: sortOrder.by === 'modified'
   })
-  const {
-    inlineInputState,
-    rowScrolling: { setExplorerShellRef }
-  } = paneState
+  const { setExplorerShellRef } = paneState.rowScrolling
   const {
     bgMenuOpen,
     setBgMenuOpen,
@@ -304,6 +315,8 @@ function FileExplorerFiles(): React.JSX.Element {
           showGitIgnoredFilesToggle={activeRepoSupportsGit}
           showGitIgnoredFiles={showGitIgnoredFiles}
           onToggleGitIgnoredFiles={toggleGitIgnoredFiles}
+          compactFolders={compactFolders}
+          onCompactFoldersChange={handleCompactFoldersChange}
           showDotfiles={showDotfiles}
           onToggleDotfiles={handleToggleDotfiles}
           searchOpen={searchOpen}
@@ -364,7 +377,7 @@ function FileExplorerFiles(): React.JSX.Element {
               paneState={paneState}
               rowProjection={rowProjection}
               ignoredByRelativePath={ignoredByRelativePath}
-              rowExpandedPaths={rowExpandedPaths}
+              rowExpandedPaths={expanded}
               visibleRowCount={visibleRowCount}
               handleExplorerBackgroundContextMenuCapture={
                 handleExplorerBackgroundContextMenuCapture
